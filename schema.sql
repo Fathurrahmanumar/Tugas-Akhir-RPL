@@ -7,8 +7,21 @@
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS menus;
+DROP TABLE IF EXISTS users;
 
--- 2. BUAT TABEL: menus
+-- 2. BUAT TABEL: users (Dikelola oleh admin, untuk login siswa)
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(100) NOT NULL UNIQUE,
+    whatsapp VARCHAR(50) NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    school VARCHAR(255),
+    role VARCHAR(20) NOT NULL DEFAULT 'siswa', -- 'siswa' | 'admin'
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. BUAT TABEL: menus
 CREATE TABLE menus (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
@@ -19,17 +32,17 @@ CREATE TABLE menus (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. BUAT TABEL: orders
+-- 4. BUAT TABEL: orders
 CREATE TABLE orders (
     id SERIAL PRIMARY KEY,
     customer_id BIGINT,
     customer_name VARCHAR(255) NOT NULL,
     whatsapp VARCHAR(50) NOT NULL,
-    gelombang INT NOT NULL, -- 1 atau 2
-    school VARCHAR(255) NOT NULL, -- Drop Point Sekolah
+    gelombang INT NOT NULL,
+    school VARCHAR(255) NOT NULL,
     note TEXT,
     total INT NOT NULL DEFAULT 0,
-    status VARCHAR(50) NOT NULL DEFAULT 'BELUM BAYAR', -- 'BELUM BAYAR', 'PENDING', 'LUNAS'
+    status VARCHAR(50) NOT NULL DEFAULT 'BELUM BAYAR',
     delivered BOOLEAN NOT NULL DEFAULT FALSE,
     payment_method VARCHAR(50) NOT NULL DEFAULT 'QRIS',
     midtrans_order_id VARCHAR(255) UNIQUE,
@@ -37,21 +50,30 @@ CREATE TABLE orders (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 4. BUAT TABEL: order_items (Detail pesanan per item)
+-- 5. BUAT TABEL: order_items (Detail pesanan per item)
 CREATE TABLE order_items (
     id SERIAL PRIMARY KEY,
     order_id INT REFERENCES orders(id) ON DELETE CASCADE,
     menu_id INT REFERENCES menus(id) ON DELETE SET NULL,
-    menu_name VARCHAR(255) NOT NULL, -- Menyimpan nama menu asli saat dipesan
-    price INT NOT NULL, -- Menyimpan harga asli saat dipesan
+    menu_name VARCHAR(255) NOT NULL,
+    price INT NOT NULL,
     quantity INT NOT NULL DEFAULT 1,
-    spice_level VARCHAR(10), -- Level 1 - 5 atau NULL
+    spice_level VARCHAR(10),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- ========================================================
--- DATA SEEDING (MENYEMAI DATA MENU DEFAULT)
+-- DATA SEEDING
 -- ========================================================
+
+-- Seed: User siswa contoh (bisa diubah / ditambah admin)
+INSERT INTO users (username, whatsapp, full_name, school, role) VALUES
+('budi', '081234567890', 'Budi Santoso', 'SMAN 1 Makassar', 'siswa'),
+('sari', '082345678901', 'Sari Dewi', 'SMAN 2 Makassar', 'siswa'),
+('ali', '083456789012', 'Ali Rahman', 'SMAN 1 Makassar', 'siswa')
+ON CONFLICT (username) DO NOTHING;
+
+-- Seed: Menu default
 INSERT INTO menus (id, name, price, image, stock, spicy) VALUES
 (1, 'Ayam Goreng Crispy', 25000, 'https://images.unsplash.com/photo-1599599810694-b5ac4dd37e2d?w=400&h=400&fit=crop', 20, FALSE),
 (2, 'Mie Goreng Special', 18000, 'https://images.unsplash.com/photo-1612874742237-415221675de3?w=400&h=400&fit=crop', 25, TRUE),
@@ -70,52 +92,10 @@ ON CONFLICT (id) DO UPDATE SET
 SELECT setval('menus_id_seq', COALESCE((SELECT MAX(id)+1 FROM menus), 1), false);
 
 -- ========================================================
--- KEAMANAN / ROW LEVEL SECURITY (RLS) SUPABASE (Opsional)
--- Secara default Supabase mengaktifkan RLS. 
--- Jalankan query di bawah jika Anda ingin mengizinkan akses tanpa Supabase Auth (Anon).
+-- KEAMANAN / ROW LEVEL SECURITY (RLS)
+-- Nonaktifkan RLS agar anon key bisa akses semua tabel
 -- ========================================================
-
--- Nonaktifkan RLS untuk kemudahan integrasi awal (Opsional):
+ALTER TABLE users DISABLE ROW LEVEL SECURITY;
 ALTER TABLE menus DISABLE ROW LEVEL SECURITY;
 ALTER TABLE orders DISABLE ROW LEVEL SECURITY;
 ALTER TABLE order_items DISABLE ROW LEVEL SECURITY;
-
-/* 
--- Jika Anda ingin RLS tetap AKTIF, silakan gunakan policy berikut:
-
-ALTER TABLE menus ENABLE ROW LEVEL SECURITY;
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
-
--- Policy untuk Tabel menus:
--- 1. Semua orang (anon/authenticated) bisa membaca menu
-CREATE POLICY "Allow public read access to menus" ON menus
-    FOR SELECT TO public USING (true);
-
--- 2. Hanya admin (authenticated) yang bisa modifikasi menu
-CREATE POLICY "Allow authenticated changes to menus" ON menus
-    FOR ALL TO authenticated USING (true) WITH CHECK (true);
-
--- Policy untuk Tabel orders:
--- 1. Semua orang bisa memasukkan order baru (Insert)
-CREATE POLICY "Allow public inserts to orders" ON orders
-    FOR INSERT TO public WITH CHECK (true);
-
--- 2. Semua orang bisa membaca order (untuk keperluan status / sinkronisasi)
--- Catatan: Untuk produksi disarankan membatasi ini hanya untuk owner order / admin.
-CREATE POLICY "Allow public select to orders" ON orders
-    FOR SELECT TO public USING (true);
-
--- 3. Mengizinkan perubahan (Update/Delete) untuk admin
-CREATE POLICY "Allow authenticated changes to orders" ON orders
-    FOR ALL TO authenticated USING (true) WITH CHECK (true);
-
--- Policy untuk Tabel order_items:
--- 1. Semua orang bisa memasukkan item order baru
-CREATE POLICY "Allow public inserts to order_items" ON order_items
-    FOR INSERT TO public WITH CHECK (true);
-
--- 2. Semua orang bisa membaca item order
-CREATE POLICY "Allow public select to order_items" ON order_items
-    FOR SELECT TO public USING (true);
-*/
